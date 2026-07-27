@@ -44,6 +44,22 @@ class TestFiltering:
         assert kept == []
         assert report.excluded_duration == 1
 
+    def test_under_min_flight_hours_is_dropped(self, config, monkeypatch):
+        """A 15h outbound flight is dropped when the floor is 20h (train excluded)."""
+        monkeypatch.setattr(config, "min_flight_hours", 20.0)
+        itins = [make_itinerary(destination="MAD", outbound_minutes=15 * 60)]
+        kept, report = filter_itineraries(itins, config)
+        assert kept == []
+        assert report.excluded_under_flight_min == 1
+
+    def test_min_flight_hours_disabled_by_default(self, config):
+        """With no floor set, a short flight survives the duration filter."""
+        assert config.min_flight_hours is None
+        itins = [make_itinerary(destination="MAD", outbound_minutes=120)]
+        kept, report = filter_itineraries(itins, config)
+        assert len(kept) == 1
+        assert report.excluded_under_flight_min == 0
+
     def test_the_train_leg_counts_towards_the_ceiling(self, config):
         """22h into Valencia is fine; the same 22h into Madrid is not."""
         direct = make_itinerary(destination="VLC", outbound_minutes=22 * 60)

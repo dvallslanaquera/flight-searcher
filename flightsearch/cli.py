@@ -265,6 +265,8 @@ def _dry_run(config, pairs, summarise) -> int:  # noqa: ANN001
     print(f"  Trip length      {config.min_trip_days}-{config.max_trip_days} days")
     print(f"  Max total time   {config.max_total_hours}h "
           f"(flag over {config.flag_total_hours}h)")
+    if config.min_flight_hours is not None:
+        print(f"  Min flight time  {config.min_flight_hours}h")
     print(f"  Excluded         {describe_exclusions(config.excluded_carriers)}")
     print(f"                   ({len(config.excluded_carriers)} carriers total)")
     print()

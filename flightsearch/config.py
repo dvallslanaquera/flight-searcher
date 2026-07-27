@@ -67,6 +67,7 @@ class Config:
 
     # constraints
     max_total_hours: float
+    min_flight_hours: float | None
     flag_total_hours: float
     min_layover_minutes: int
     max_layover_minutes: int
@@ -190,6 +191,14 @@ def load_config(path: str | Path = "config.yaml") -> Config:
 
     max_total = float(constraints.get("max_total_hours", 25))
     flag_total = float(constraints.get("flag_total_hours", 21))
+    raw_min_flight = constraints.get("min_flight_hours")
+    min_flight = float(raw_min_flight) if raw_min_flight is not None else None
+    if min_flight is not None and min_flight >= max_total:
+        warnings.append(
+            f"constraints.min_flight_hours ({min_flight}) is not below "
+            f"max_total_hours ({max_total}) -- the floor leaves no room for "
+            f"any itinerary to pass."
+        )
     if flag_total > max_total:
         warnings.append(
             f"constraints.flag_total_hours ({flag_total}) exceeds "
@@ -216,6 +225,7 @@ def load_config(path: str | Path = "config.yaml") -> Config:
         cabin=search.get("cabin", "ECONOMY").upper(),
         currency=search.get("currency", "EUR").upper(),
         max_total_hours=max_total,
+        min_flight_hours=min_flight,
         flag_total_hours=flag_total,
         min_layover_minutes=int(constraints.get("min_layover_minutes", 60)),
         max_layover_minutes=int(constraints.get("max_layover_minutes", 480)),

@@ -40,6 +40,11 @@ constraints:
   # this is dropped from the results entirely.
   max_total_hours: 25
 
+  # Hard floor on FLIGHT time only (outbound elapsed time, train leg excluded).
+  # Anything below this is dropped from the results entirely. Leave null to
+  # disable -- no minimum is enforced by default.
+  min_flight_hours: null
+
   # Above this, the itinerary is kept but flagged in the output.
   flag_total_hours: 21
 

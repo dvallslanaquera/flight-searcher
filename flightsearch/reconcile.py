@@ -26,6 +26,7 @@ class FilterReport:
     kept: int = 0
     excluded_airline: int = 0
     excluded_duration: int = 0
+    excluded_under_flight_min: int = 0
     excluded_stops: int = 0
     excluded_self_transfer: int = 0
     excluded_no_train_data: int = 0
@@ -41,6 +42,7 @@ class FilterReport:
         drops = [
             ("excluded airline", self.excluded_airline),
             ("over time limit", self.excluded_duration),
+            ("under flight minimum", self.excluded_under_flight_min),
             ("too many stops", self.excluded_stops),
             ("self-transfer", self.excluded_self_transfer),
             ("bad layover", self.excluded_layover),
@@ -107,6 +109,14 @@ def filter_itineraries(
         # -- total time ceiling (flight + train) ------------------------------
         if candidate.total_hours > config.max_total_hours:
             report.excluded_duration += 1
+            continue
+
+        # -- flight time floor (outbound flight only, train excluded) ----------
+        if (
+            config.min_flight_hours is not None
+            and itin.flight_hours < config.min_flight_hours
+        ):
+            report.excluded_under_flight_min += 1
             continue
 
         kept.append(candidate)
