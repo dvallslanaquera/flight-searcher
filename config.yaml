@@ -1,0 +1,219 @@
+# =============================================================================
+# flight-searcher configuration
+# Everything the ranking depends on lives here. Edit freely; nothing in the
+# code hardcodes these values.
+# =============================================================================
+
+search:
+  # Origin: Tokyo metro. TYO covers both Narita and Haneda.
+  origin: TYO
+  origin_airports: [NRT, HND]
+
+  # Candidate arrival airports in Spain. VLC is the true destination; MAD and
+  # BCN are viable if the train leg (see `trains:`) is worth the saving.
+  destinations: [VLC, MAD, BCN]
+  final_destination: VLC
+
+  # Inclusive date ranges (YYYY-MM-DD). Overridable on the CLI with
+  # --depart-from / --depart-to / --return-from / --return-to.
+  # Both windows span Aug 13-24, 2026. A trip's return must be at least
+  # min_trip_days after its departure, so the effective trips are 8-11 days
+  # (e.g. depart 2026-08-13, return 2026-08-21).
+  depart_from: "2026-08-13"
+  depart_to: "2026-08-24"
+  return_from: "2026-08-13"
+  return_to: "2026-08-24"
+
+  # Only consider trips whose length falls in this window (days). min_trip_days
+  # is the "minimum total stay" (departure-to-return difference); max_trip_days
+  # caps it. With both windows at 8 days apart minimum and 11 days maximum,
+  # this yields 10 valid date pairs.
+  min_trip_days: 8
+  max_trip_days: 11
+
+  adults: 1
+  cabin: ECONOMY          # ECONOMY | PREMIUM_ECONOMY | BUSINESS | FIRST
+  currency: EUR
+
+constraints:
+  # Hard ceiling on total travel time INCLUDING the train leg. Anything above
+  # this is dropped from the results entirely.
+  max_total_hours: 25
+
+  # Above this, the itinerary is kept but flagged in the output.
+  flag_total_hours: 21
+
+  # Layover sanity. Self-transfer = separate tickets, no protection if the
+  # first leg is late.
+  min_layover_minutes: 75
+  max_layover_minutes: 360
+  allow_self_transfer: false
+  max_stops: 2
+
+airlines:
+  # Which airline groups to exclude. Each key maps to a list in
+  # flightsearch/reference/airlines.py.
+  exclude_groups:
+    - mainland_china
+
+  # NOT excluded by default, but here so you can flip them on:
+  #   hong_kong_macau  -> Cathay Pacific (CX), HK Express (UO), Hong Kong
+  #                       Airlines (HX), Greater Bay (HB), Air Macau (NX)
+  #   russia           -> Aeroflot (SU) etc. Note: Russian carriers can't
+  #                       overfly most of Europe anyway.
+  #
+  # Worth knowing: China Airlines (CI) is TAIWANESE, not Chinese, despite the
+  # name. Same for EVA Air (BR). Neither is in `mainland_china`. If you want
+  # them out too, add their codes to exclude_codes below.
+
+  # Extra one-off exclusions by IATA code.
+  exclude_codes: []
+
+  # Force-allow a code even if its group is excluded.
+  allow_codes: []
+
+  # An itinerary is excluded if ANY marketing or operating carrier on it is
+  # excluded. Codeshares count: a flight sold by a Japanese carrier but flown
+  # by an excluded one is still excluded when this is true.
+  check_operating_carrier: true
+
+trains:
+  # Onward rail legs from the Spanish arrival airport to Valencia. Times are
+  # broken into components so you can tune them against your own tolerance
+  # rather than trusting one opaque number.
+  #
+  # These defaults assume you have checked bags and are not sprinting.
+
+  MAD:
+    name: "AVE / Avlo / Iryo - Madrid Puerta de Atocha to Valencia Joaquin Sorolla"
+    airport_to_station_minutes: 30   # Barajas -> Atocha, Cercanias C-1
+    station_buffer_minutes: 35       # ticket queue, security, platform
+    ride_minutes: 115                # ~1h50m-2h10m depending on service
+    station_to_city_minutes: 15      # Joaquin Sorolla -> central Valencia
+    typical_cost_eur: 38             # advance AVE; Avlo/Ouigo can be ~15
+    cost_range_eur: [12, 75]
+    services_per_day: 15
+    notes: "Frequent, fastest option. Avlo (Renfe low-cost), Ouigo and Iryo
+            compete on this route, so booking early can halve the price."
+
+  BCN:
+    name: "Euromed / Talgo - Barcelona Sants to Valencia Nord"
+    airport_to_station_minutes: 35   # El Prat -> Sants, Rodalies R2 Nord
+    station_buffer_minutes: 30
+    ride_minutes: 190                # ~2h55m-3h30m, not a true high-speed line
+    station_to_city_minutes: 10      # Valencia Nord is already central
+    typical_cost_eur: 35
+    cost_range_eur: [25, 50]
+    services_per_day: 8
+    notes: "Slower than the Madrid route - the Mediterranean corridor is not
+            full high-speed. Fewer daily services, so a late arrival can cost
+            you a night in Barcelona."
+
+  VLC:
+    # Direct arrival. Zero train.
+    name: "Direct arrival - no onward rail leg"
+    airport_to_station_minutes: 0
+    station_buffer_minutes: 0
+    ride_minutes: 0
+    station_to_city_minutes: 20      # VLC airport -> city centre, metro
+    typical_cost_eur: 0
+    cost_range_eur: [0, 0]
+    services_per_day: 0
+    notes: "Final destination."
+
+  # If the flight lands after this local time, the last train of the day is
+  # likely gone -> the itinerary gets a hard penalty (you'd need a hotel).
+  last_train_departure: "21:00"
+  missed_connection_penalty_eur: 90   # rough cost of an unplanned hotel night
+
+scoring:
+  # Weights are relative; they get normalised internally. Raise what you care
+  # about. All sub-scores are 0..1 where 1 is best.
+  weights:
+    price: 0.32           # total cost = airfare + train
+    duration: 0.28        # total door-to-door time
+    airline: 0.15         # reliability / safety tier
+    aircraft: 0.13        # newer, safer types score higher
+    layover: 0.09         # stop count and connection quality
+    arrival: 0.03         # civilised arrival time beats 02:00
+
+  # Applied after weighting, as multiplicative penalties.
+  penalties:
+    over_flag_hours: 0.85       # >21h total
+    red_eye_arrival: 0.95       # arrives 00:00-06:00
+    self_transfer: 0.70         # unprotected connection
+    missed_last_train: 0.60     # lands too late for the onward train
+    single_source: 0.97         # only one site found it -> price less certain
+    price_disagreement: 0.93    # sources disagree by >15%
+
+providers:
+  momondo:
+    enabled: true
+    weight: 1.0
+  skyscanner:
+    enabled: true
+    weight: 1.0
+  amadeus:
+    # Disabled: the Amadeus Self-Service portal was decommissioned
+    # 2026-07-17, so no free credentials are available. The app degrades to
+    # Momondo + Skyscanner only; the aircraft column will mostly read
+    # "Unknown". Re-enable if you have Enterprise API access.
+    enabled: false
+    weight: 1.0
+    use_for_aircraft_enrichment: false
+
+scraping:
+  headless: true
+  # Politeness / anti-bot. Raise these if you start getting blocked.
+  concurrency: 2
+  min_delay_seconds: 3.0
+  max_delay_seconds: 8.0
+  page_timeout_seconds: 60
+  retries: 2
+  # Cache results on disk so re-runs and crashes don't re-scrape.
+  cache_dir: ".cache"
+  cache_ttl_hours: 6
+
+strategy:
+  # "two_phase"  -> price EVERY date pair using the fastest source (Amadeus,
+  #                 a plain HTTP call), then run the full multi-source search
+  #                 with browsers only on the best `deep_scan_pairs`. Covers
+  #                 the whole matrix in minutes.
+  #                 Without Amadeus credentials there is no fast source, so
+  #                 this degrades to an evenly spaced sample and warns you.
+  # "exhaustive" -> full result-list search on every single date pair.
+  #                 Complete, but slow and far more likely to get the scrapers
+  #                 rate-limited or blocked.
+  mode: two_phase
+  deep_scan_pairs: 15     # how many date pairs get the full treatment
+
+llm:
+  enabled: true
+  provider: ollama_cloud
+  model: "glm-5.2:cloud"
+  base_url: "https://ollama.com"
+  # How many top-scoring candidates to hand to the model for commentary.
+  review_top_n: 12
+  temperature: 0.2
+  max_tokens: 6000
+  timeout_seconds: 240
+  # If the model is unreachable, still emit the table using the deterministic
+  # score alone rather than failing the whole run.
+  fail_open: true
+
+output:
+  # Primary currency shown in the terminal and HTML reports. The original
+  # EUR price is always shown in parentheses next to it. Scoring still runs
+  # on EUR under the hood; this only affects display.
+  display_currency: JPY
+  # EUR -> display-currency exchange rate used for display. Set to a number
+  # to pin it, or leave null to fetch a live rate at report time (with a
+  # hardcoded fallback if the fetch fails).
+  eur_to_jpy: null
+  top_n: 20
+  # Cap rows sharing the same airline+route so the table shows genuine
+  # alternatives instead of one carrier on twenty consecutive dates. The CSV
+  # and HTML reports always contain every ranked option. Set to 0 to disable.
+  max_per_route: 3
+  formats: [terminal, csv, html]
+  directory: "results"
