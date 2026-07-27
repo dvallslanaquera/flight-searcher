@@ -91,7 +91,10 @@ def layover_subscore(candidate: Candidate, config: Config) -> float:
 
     penalty = 0.0
     for _airport, minutes in layovers:
-        if minutes < config.min_layover_minutes:
+        if (
+            config.min_layover_minutes is not None
+            and minutes < config.min_layover_minutes
+        ):
             penalty += 0.30       # genuinely risky
         elif minutes < 90:
             penalty += 0.10       # tight with checked bags

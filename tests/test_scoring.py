@@ -115,7 +115,9 @@ class TestRanking:
         ranked = rank([direct, connecting], config)
         assert ranked[0].itinerary.outbound.stops == 0
 
-    def test_long_trips_are_penalised_but_kept(self, config):
+    def test_long_trips_are_penalised_but_kept(self, config, monkeypatch):
+        monkeypatch.setattr(config, "flag_total_hours", 21.0)
+        monkeypatch.setattr(config, "max_total_hours", 25.0)
         short = make_itinerary(destination="VLC", outbound_minutes=12 * 60,
                                price=900)
         long = make_itinerary(destination="VLC", outbound_minutes=22 * 60,

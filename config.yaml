@@ -16,12 +16,12 @@ search:
 
   # Inclusive date ranges (YYYY-MM-DD). Overridable on the CLI with
   # --depart-from / --depart-to / --return-from / --return-to.
-  # Both windows span Aug 13-24, 2026. A trip's return must be at least
-  # min_trip_days after its departure, so the effective trips are 8-11 days
-  # (e.g. depart 2026-08-13, return 2026-08-21).
+  # Depart window Aug 13-18, return window Aug 21-24, 2026. A trip's return
+  # must be at least min_trip_days after its departure, so the effective trips
+  # are 8-11 days (e.g. depart 2026-08-13, return 2026-08-21).
   depart_from: "2026-08-13"
-  depart_to: "2026-08-24"
-  return_from: "2026-08-13"
+  depart_to: "2026-08-18"
+  return_from: "2026-08-21"
   return_to: "2026-08-24"
 
   # Only consider trips whose length falls in this window (days). min_trip_days
@@ -29,16 +29,16 @@ search:
   # caps it. With both windows at 8 days apart minimum and 11 days maximum,
   # this yields 10 valid date pairs.
   min_trip_days: 8
-  max_trip_days: 11
+  max_trip_days: 15
 
   adults: 1
-  cabin: ECONOMY          # ECONOMY | PREMIUM_ECONOMY | BUSINESS | FIRST
+  cabin: ECONOMY # ECONOMY | PREMIUM_ECONOMY | BUSINESS | FIRST
   currency: EUR
 
 constraints:
   # Hard ceiling on total travel time INCLUDING the train leg. Anything above
   # this is dropped from the results entirely.
-  max_total_hours: 25
+  max_total_hours: 27
 
   # Hard floor on FLIGHT time only (outbound elapsed time, train leg excluded).
   # Anything below this is dropped from the results entirely. Leave null to
@@ -46,11 +46,12 @@ constraints:
   min_flight_hours: null
 
   # Above this, the itinerary is kept but flagged in the output.
-  flag_total_hours: 21
+  flag_total_hours: 23
 
   # Layover sanity. Self-transfer = separate tickets, no protection if the
-  # first leg is late.
-  min_layover_minutes: 75
+  # first leg is late. Set either to null to disable that side of the check
+  # (scraped one-segment journeys report no layovers and pass regardless).
+  min_layover_minutes: null
   max_layover_minutes: 360
   allow_self_transfer: false
   max_stops: 2
@@ -91,28 +92,28 @@ trains:
 
   MAD:
     name: "AVE / Avlo / Iryo - Madrid Puerta de Atocha to Valencia Joaquin Sorolla"
-    airport_to_station_minutes: 30   # Barajas -> Atocha, Cercanias C-1
-    station_buffer_minutes: 35       # ticket queue, security, platform
-    ride_minutes: 115                # ~1h50m-2h10m depending on service
-    station_to_city_minutes: 15      # Joaquin Sorolla -> central Valencia
-    typical_cost_eur: 38             # advance AVE; Avlo/Ouigo can be ~15
+    airport_to_station_minutes: 30 # Barajas -> Atocha, Cercanias C-1
+    station_buffer_minutes: 35 # ticket queue, security, platform
+    ride_minutes: 115 # ~1h50m-2h10m depending on service
+    station_to_city_minutes: 15 # Joaquin Sorolla -> central Valencia
+    typical_cost_eur: 38 # advance AVE; Avlo/Ouigo can be ~15
     cost_range_eur: [12, 75]
     services_per_day: 15
     notes: "Frequent, fastest option. Avlo (Renfe low-cost), Ouigo and Iryo
-            compete on this route, so booking early can halve the price."
+      compete on this route, so booking early can halve the price."
 
   BCN:
     name: "Euromed / Talgo - Barcelona Sants to Valencia Nord"
-    airport_to_station_minutes: 35   # El Prat -> Sants, Rodalies R2 Nord
+    airport_to_station_minutes: 35 # El Prat -> Sants, Rodalies R2 Nord
     station_buffer_minutes: 30
-    ride_minutes: 190                # ~2h55m-3h30m, not a true high-speed line
-    station_to_city_minutes: 10      # Valencia Nord is already central
+    ride_minutes: 190 # ~2h55m-3h30m, not a true high-speed line
+    station_to_city_minutes: 10 # Valencia Nord is already central
     typical_cost_eur: 35
     cost_range_eur: [25, 50]
     services_per_day: 8
     notes: "Slower than the Madrid route - the Mediterranean corridor is not
-            full high-speed. Fewer daily services, so a late arrival can cost
-            you a night in Barcelona."
+      full high-speed. Fewer daily services, so a late arrival can cost
+      you a night in Barcelona."
 
   VLC:
     # Direct arrival. Zero train.
@@ -120,7 +121,7 @@ trains:
     airport_to_station_minutes: 0
     station_buffer_minutes: 0
     ride_minutes: 0
-    station_to_city_minutes: 20      # VLC airport -> city centre, metro
+    station_to_city_minutes: 20 # VLC airport -> city centre, metro
     typical_cost_eur: 0
     cost_range_eur: [0, 0]
     services_per_day: 0
@@ -129,27 +130,27 @@ trains:
   # If the flight lands after this local time, the last train of the day is
   # likely gone -> the itinerary gets a hard penalty (you'd need a hotel).
   last_train_departure: "21:00"
-  missed_connection_penalty_eur: 90   # rough cost of an unplanned hotel night
+  missed_connection_penalty_eur: 90 # rough cost of an unplanned hotel night
 
 scoring:
   # Weights are relative; they get normalised internally. Raise what you care
   # about. All sub-scores are 0..1 where 1 is best.
   weights:
-    price: 0.32           # total cost = airfare + train
-    duration: 0.28        # total door-to-door time
-    airline: 0.15         # reliability / safety tier
-    aircraft: 0.13        # newer, safer types score higher
-    layover: 0.09         # stop count and connection quality
-    arrival: 0.03         # civilised arrival time beats 02:00
+    price: 0.32 # total cost = airfare + train
+    duration: 0.28 # total door-to-door time
+    airline: 0.15 # reliability / safety tier
+    aircraft: 0.13 # newer, safer types score higher
+    layover: 0.09 # stop count and connection quality
+    arrival: 0.03 # civilised arrival time beats 02:00
 
   # Applied after weighting, as multiplicative penalties.
   penalties:
-    over_flag_hours: 0.85       # >21h total
-    red_eye_arrival: 0.95       # arrives 00:00-06:00
-    self_transfer: 0.70         # unprotected connection
-    missed_last_train: 0.60     # lands too late for the onward train
-    single_source: 0.97         # only one site found it -> price less certain
-    price_disagreement: 0.93    # sources disagree by >15%
+    over_flag_hours: 0.85 # >23h total
+    red_eye_arrival: 0.95 # arrives 00:00-06:00
+    self_transfer: 0.70 # unprotected connection
+    missed_last_train: 0.60 # lands too late for the onward train
+    single_source: 0.97 # only one site found it -> price less certain
+    price_disagreement: 0.93 # sources disagree by >15%
 
 providers:
   momondo:
@@ -190,7 +191,7 @@ strategy:
   #                 Complete, but slow and far more likely to get the scrapers
   #                 rate-limited or blocked.
   mode: two_phase
-  deep_scan_pairs: 15     # how many date pairs get the full treatment
+  deep_scan_pairs: 15 # how many date pairs get the full treatment
 
 llm:
   enabled: true

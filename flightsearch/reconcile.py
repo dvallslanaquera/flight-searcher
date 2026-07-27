@@ -133,9 +133,15 @@ def _layovers_acceptable(itin: Itinerary, config: Config) -> bool:
     """
     for journey in (itin.outbound, itin.inbound):
         for _airport, minutes in journey.layovers:
-            if minutes < config.min_layover_minutes:
+            if (
+                config.min_layover_minutes is not None
+                and minutes < config.min_layover_minutes
+            ):
                 return False
-            if minutes > config.max_layover_minutes:
+            if (
+                config.max_layover_minutes is not None
+                and minutes > config.max_layover_minutes
+            ):
                 return False
     return True
 

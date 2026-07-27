@@ -37,8 +37,9 @@ class TestFiltering:
         kept, _ = filter_itineraries([make_itinerary(carrier="CI")], config)
         assert len(kept) == 1
 
-    def test_over_max_total_hours_is_dropped(self, config):
+    def test_over_max_total_hours_is_dropped(self, config, monkeypatch):
         """24h of flying plus the Madrid train breaches the 25h ceiling."""
+        monkeypatch.setattr(config, "max_total_hours", 25.0)
         itins = [make_itinerary(destination="MAD", outbound_minutes=24 * 60)]
         kept, report = filter_itineraries(itins, config)
         assert kept == []
@@ -60,8 +61,10 @@ class TestFiltering:
         assert len(kept) == 1
         assert report.excluded_under_flight_min == 0
 
-    def test_the_train_leg_counts_towards_the_ceiling(self, config):
+    def test_the_train_leg_counts_towards_the_ceiling(self, config, monkeypatch):
         """22h into Valencia is fine; the same 22h into Madrid is not."""
+        # Pin the ceiling so this test is independent of config.yaml tuning.
+        monkeypatch.setattr(config, "max_total_hours", 25.0)
         direct = make_itinerary(destination="VLC", outbound_minutes=22 * 60)
         via_madrid = make_itinerary(destination="MAD", outbound_minutes=22 * 60)
         kept_direct, _ = filter_itineraries([direct], config)
@@ -181,8 +184,10 @@ class TestAircraftEnrichment:
 
 
 class TestFlags:
-    def test_long_trip_is_flagged_not_removed(self, config):
+    def test_long_trip_is_flagged_not_removed(self, config, monkeypatch):
         """22h door-to-door: over the 21h flag, under the 25h ceiling."""
+        monkeypatch.setattr(config, "flag_total_hours", 21.0)
+        monkeypatch.setattr(config, "max_total_hours", 25.0)
         itin = make_itinerary(destination="VLC", outbound_minutes=22 * 60)
         kept, _ = filter_itineraries([itin], config)
         annotate_flags(kept, config)

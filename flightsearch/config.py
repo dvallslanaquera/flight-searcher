@@ -43,6 +43,17 @@ def _as_date(value: Any, label: str) -> date:
         ) from exc
 
 
+def _optional_int(value: Any) -> int | None:
+    """int(value), treating an explicit null as "disabled" (None).
+
+    Pass `constraints.get(key, default)` so a missing key keeps its old
+    default while an explicit `null` disables the limit.
+    """
+    if value is None:
+        return None
+    return int(value)
+
+
 @dataclass
 class Config:
     """Parsed configuration. Raw YAML stays available under `.raw`."""
@@ -69,8 +80,8 @@ class Config:
     max_total_hours: float
     min_flight_hours: float | None
     flag_total_hours: float
-    min_layover_minutes: int
-    max_layover_minutes: int
+    min_layover_minutes: int | None
+    max_layover_minutes: int | None
     allow_self_transfer: bool
     max_stops: int
 
@@ -227,8 +238,8 @@ def load_config(path: str | Path = "config.yaml") -> Config:
         max_total_hours=max_total,
         min_flight_hours=min_flight,
         flag_total_hours=flag_total,
-        min_layover_minutes=int(constraints.get("min_layover_minutes", 60)),
-        max_layover_minutes=int(constraints.get("max_layover_minutes", 480)),
+        min_layover_minutes=_optional_int(constraints.get("min_layover_minutes", 60)),
+        max_layover_minutes=_optional_int(constraints.get("max_layover_minutes", 480)),
         allow_self_transfer=bool(constraints.get("allow_self_transfer", False)),
         max_stops=int(constraints.get("max_stops", 2)),
         excluded_carriers=excluded,
