@@ -1,6 +1,6 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/header-dark.svg">
-  <img src="assets/header-light.svg" alt="Flight Searcher — Tokyo to Valencia" width="720">
+  <img src="assets/header-light.svg" alt="Flight Searcher" width="720">
 </picture>
 
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
@@ -10,30 +10,15 @@
 [![LLM](https://img.shields.io/badge/LLM-GLM--5.2%20via%20Ollama-0A63AC?style=flat-square&logo=ollama&logoColor=white)](https://ollama.com/library/glm-5.2)
 [![Sources](https://img.shields.io/badge/sources-Momondo%20%2B%20Skyscanner-06214E?style=flat-square)](#how-the-ranking-works)
 
-Finds the best Tokyo → Valencia round trip across a range of departure and
-return dates, ranked by what actually matters: total cost including the train
-from Madrid or Barcelona, total door-to-door time, airline reliability and
-aircraft type.
-
-```
-  # │ Score │ Depart     │ Return     │ Route       │ Airline │ Aircraft                 │ Stp │ Train         │  Total │     Cost │ Notes
-  1 │ 0.740 │ 2026-09-10 │ 2026-10-05 │ NRT-IST-VLC │ TK      │ Boeing 777-300ER (2004+) │   1 │ none          │  19.9h │ ¥142,616 │
-  2 │ 0.733 │ 2026-09-10 │ 2026-10-05 │ NRT-HEL-VLC │ AY      │ Airbus A350-900 (2015+)  │   1 │ none          │  18.1h │ ¥179,901 │
- 13 │ 0.664 │ 2026-09-10 │ 2026-10-05 │ NRT-HEL-MAD │ AY      │ Airbus A350-900 (2015+)  │   1 │ 3h15m, EUR 38 │  19.7h │ ¥186,993 │ Red-eye arrival at 05:12
-```
+Finds the best round trip across a range of departure and return dates,
+ranked by what actually matters: total cost, total door-to-door time, airline
+reliability and aircraft type.
 
 ---
 
 ## What it does
 
 - Searches **every valid departure × return date pair** in your ranges.
-- Considers **Valencia, Madrid and Barcelona** as arrival airports, and costs
-  the onward train (time *and* ticket) so a cheap Madrid fare is compared
-  honestly against a direct Valencia one.
-- **Excludes mainland Chinese carriers** — including codeshares that are sold
-  by someone else but operated by an excluded airline.
-- **Hard limit of 25 hours** door-to-door; anything over **21 hours** is kept
-  but flagged and penalised.
 - Cross-checks **Momondo and Skyscanner** against each other and penalises
   anything only one of them has seen.
 - Reports the **aircraft type** on every option, weighted by sector length.
@@ -106,9 +91,8 @@ Six sub-scores, each 0–1, combined with the weights in `config.yaml`:
 | `layover` | 0.09 | Stop count and connection quality |
 | `arrival` | 0.03 | Landing at a civilised hour |
 
-Then multiplicative penalties: over 21 hours, red-eye arrival, self-transfer,
-landing too late for the last train, single-source pricing, and sources
-disagreeing on price by more than 15%.
+Then multiplicative penalties: red-eye arrival, self-transfer, single-source
+pricing, and sources disagreeing on price by more than 15%.
 
 `--explain N` prints the full breakdown for any row.
 
@@ -119,47 +103,10 @@ commentary, not results.
 
 ---
 
-## The train legs
-
-Valencia is the destination; Madrid and Barcelona are only worth it if the
-saving beats the train. Defaults in `config.yaml`, broken into components so
-you can tune them:
-
-| From | Airport → station | Buffer | Ride | → City | **Total** | Typical fare |
-|---|---|---|---|---|---|---|
-| **MAD** | 30 min | 35 min | 1h55 | 15 min | **3h15** | €38 |
-| **BCN** | 35 min | 30 min | 3h10 | 10 min | **4h25** | €35 |
-| **VLC** | — | — | — | 20 min | **0h20** | €0 |
-
-Madrid is on a true high-speed line (AVE/Avlo/Iryo, ~15 services a day).
-Barcelona is the Mediterranean corridor — slower, fewer trains, so a late
-arrival is more likely to cost you a hotel night. Landing after `21:00` local
-triggers a "misses last train" penalty that accounts for the transfer time,
-not just the landing time.
-
----
-
-## Airline filtering
-
-`mainland_china` is excluded by default — 33 carriers, listed in
-`flightsearch/reference/airlines.py`. Two things worth knowing:
-
-- **China Airlines (CI) is Taiwanese**, not Chinese, despite the name. So is
-  EVA Air (BR). Neither is excluded. Add their codes to `exclude_codes` if you
-  want them out.
-- **Hong Kong and Macau carriers** (Cathay Pacific, HK Express, Air Macau…)
-  are a **separate opt-in group**. Add `hong_kong_macau` to `exclude_groups`
-  to drop them too.
-
-Codeshares are handled: a flight marketed by ANA but *operated* by China
-Eastern is excluded, because `check_operating_carrier` defaults to true.
-
----
-
 ## Two-phase search
 
-Searching every date pair × 3 destinations × every source naively is hundreds
-of page loads and several hours. Instead:
+Searching every date pair × every destination × every source naively is
+hundreds of page loads and several hours. Instead:
 
 1. **Narrow** — price every date pair using the fastest available source.
 2. **Deepen** — run the full multi-source search, browsers included, on the
@@ -193,8 +140,8 @@ get Enterprise access. Until then:
 - There is **no fallback** when a scraper gets blocked.
 - Phase 1 narrowing degrades to a sample (above).
 
-Everything else — pricing, durations, the train maths, airline filtering,
-cross-checking Momondo against Skyscanner — works unchanged.
+Everything else — pricing, durations, cross-checking Momondo against
+Skyscanner — works unchanged.
 
 **Both sites run commercial bot detection.** The scrapers use a real browser
 engine, plausible headers and jittered pacing, which is enough for low-volume
