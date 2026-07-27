@@ -1,0 +1,20 @@
+# Secrets
+.env
+
+# Runtime artefacts
+.cache/
+results/
+demo_out.txt
+
+# Scratch previews written by tools/make_header.py.
+# NB: .gitignore has no inline comments -- '#' only starts a comment at the
+# beginning of a line, so this pattern must sit on its own.
+assets/_*
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
