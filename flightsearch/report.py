@@ -8,6 +8,7 @@ import logging
 from datetime import datetime
 from pathlib import Path
 
+from . import fx
 from .config import Config
 from .models import Candidate
 from .pipeline import RunResult
@@ -22,30 +23,19 @@ COLUMNS = [
     "llm_rank", "llm_verdict", "llm_warning", "link",
 ]
 
-# Hardcoded fallback if a live rate can't be fetched and config pins nothing.
-_JPY_FALLBACK = 165.0
-
 
 def _eur_jpy_rate(config: Config) -> float:
     """EUR -> JPY rate for display, with three layers of fallback.
 
     1. config.output.eur_to_jpy if pinned to a positive number (deterministic).
-    2. A live rate from a free no-key endpoint.
+    2. A live rate, shared with the fare conversion in `flightsearch.fx` so
+       the report and the prices it renders cannot disagree about the date.
     3. A hardcoded constant so a network failure never breaks the report.
     """
     pinned = config.output.get("eur_to_jpy")
     if isinstance(pinned, (int, float)) and pinned > 0:
         return float(pinned)
-    try:
-        import httpx
-
-        resp = httpx.get("https://open.er-api.com/v6/latest/EUR", timeout=10.0)
-        jpy = resp.json().get("rates", {}).get("JPY")
-        if isinstance(jpy, (int, float)) and jpy > 0:
-            return float(jpy)
-    except Exception as exc:  # network errors must not kill the report
-        log.debug("live JPY rate unavailable: %s", exc)
-    return _JPY_FALLBACK
+    return fx.rate("EUR", "JPY") or fx.FALLBACK_PER_EUR["JPY"]
 
 
 def _display_currency(config: Config) -> str:

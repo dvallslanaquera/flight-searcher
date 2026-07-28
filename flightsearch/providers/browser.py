@@ -50,6 +50,25 @@ BLOCK_MARKERS = [
 ]
 
 
+def shared_session(config) -> "BrowserSession":  # noqa: ANN001
+    """Build the one session every scraper in a run should share.
+
+    Playwright's sync API runs its event loop in the calling thread, so a
+    second `sync_playwright().start()` in that thread fails outright with
+    "Sync API inside the asyncio loop" -- which is what happens when each
+    provider builds its own session and they run back to back. One session is
+    also one browser process, one cookie jar and one place to pace requests.
+    """
+    scraping = config.scraping
+    return BrowserSession(
+        headless=scraping.get("headless", True),
+        timeout_seconds=scraping.get("page_timeout_seconds", 60),
+        min_delay=scraping.get("min_delay_seconds", 3.0),
+        max_delay=scraping.get("max_delay_seconds", 8.0),
+        capture_dir=config.cache_dir / "captures",
+    )
+
+
 class BrowserSession:
     """A single Chromium context reused across many searches."""
 
@@ -205,20 +224,38 @@ class BrowserSession:
         """Jittered delay between requests."""
         time.sleep(random.uniform(self.min_delay, self.max_delay))
 
+    #: Cap on a single capture file. Payloads are dropped whole to stay under
+    #: it -- truncating the text mid-object would leave a file that no tool
+    #: (including this one) can parse, which defeats the point of keeping it.
+    CAPTURE_BYTE_LIMIT = 8_000_000
+
     def dump_capture(self, name: str, captured: list[dict]) -> None:
-        """Persist intercepted JSON for offline parser repair."""
+        """Persist intercepted JSON for offline parsing and parser repair."""
         if not self.capture_dir or not captured:
             return
         import json
 
         self.capture_dir.mkdir(parents=True, exist_ok=True)
         path = self.capture_dir / f"{name}.json"
+
+        payloads = list(captured)
+        while payloads:
+            text = json.dumps(payloads, indent=2, default=str)
+            if len(text.encode("utf-8")) <= self.CAPTURE_BYTE_LIMIT:
+                break
+            # Drop the newest first: the early polls carry the leg/segment
+            # index that every later payload refers back to.
+            payloads.pop()
+        else:
+            log.debug("Capture %s: every payload exceeds the size cap", name)
+            return
+
         try:
-            path.write_text(
-                json.dumps(captured, indent=2, default=str)[:8_000_000],
-                encoding="utf-8",
+            path.write_text(text, encoding="utf-8")
+            log.debug(
+                "Wrote %d/%d captured payloads to %s",
+                len(payloads), len(captured), path,
             )
-            log.debug("Wrote %d captured payloads to %s", len(captured), path)
         except OSError as exc:
             log.debug("Could not write capture %s: %s", path, exc)
 
@@ -236,6 +273,34 @@ def parse_duration_text(text: str) -> int | None:
     return (int(hours.group(1)) * 60 if hours else 0) + (
         int(minutes.group(1)) if minutes else 0
     )
+
+
+#: Symbols and codes a result card might price in. `$` is deliberately mapped
+#: to USD: on the sites we scrape a bare dollar sign is a US dollar, and the
+#: alternative -- assuming it is whatever the run asked for -- is the failure
+#: mode this exists to prevent.
+CURRENCY_MARKERS: list[tuple[str, str]] = [
+    ("EUR", "EUR"), ("USD", "USD"), ("GBP", "GBP"), ("JPY", "JPY"),
+    ("CHF", "CHF"), ("SEK", "SEK"), ("NOK", "NOK"), ("DKK", "DKK"),
+    ("PLN", "PLN"), ("CZK", "CZK"), ("AED", "AED"), ("HKD", "HKD"),
+    ("SGD", "SGD"), ("CAD", "CAD"), ("AUD", "AUD"), ("KRW", "KRW"),
+    ("€", "EUR"), ("£", "GBP"), ("¥", "JPY"), ("₩", "KRW"), ("$", "USD"),
+]
+
+
+def detect_currency(text: str) -> str | None:
+    """Currency a price string is quoted in, or None if it says nothing.
+
+    Three-letter codes are checked before symbols so "US$" and "CA$" cannot be
+    read as each other.
+    """
+    if not text:
+        return None
+    upper = str(text).upper()
+    for marker, code in CURRENCY_MARKERS:
+        if marker in upper:
+            return code
+    return None
 
 
 def parse_price_text(text: str) -> float | None:
