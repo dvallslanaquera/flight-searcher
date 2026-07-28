@@ -12,7 +12,11 @@ the best available signal short of tail-number tracking.
 
 from __future__ import annotations
 
+import logging
+import re
 from dataclasses import dataclass
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -103,6 +107,12 @@ AIRCRAFT: dict[str, Aircraft] = {
               "Modern small narrowbody. Wide seats, large windows, very quiet."),
     "221": _A("221", "Airbus A220-100", "Airbus", 2016, False,
               "Shorter A220. Modern cabin."),
+    "318": _A("318", "Airbus A318", "Airbus", 2003, False,
+              "Shortest A320-family member. Rare."),
+    "73G": _A("73G", "Boeing 737-700", "Boeing", 1998, False,
+              "Shorter 737NG. Ageing but well understood."),
+    "E70": _A("E70", "Embraer E170", "Embraer", 2004, False,
+              "Small regional jet. 2-2 seating, no middle seat."),
     "E90": _A("E90", "Embraer E190", "Embraer", 2005, False,
               "Regional jet. 2-2 seating, no middle seat."),
     "E95": _A("E95", "Embraer E195", "Embraer", 2006, False,
@@ -117,6 +127,8 @@ AIRCRAFT: dict[str, Aircraft] = {
               "Turboprop. Short regional hops only."),
     "CR9": _A("CR9", "Bombardier CRJ-900", "Bombardier", 2003, False,
               "Regional jet. Cramped cabin, small overhead bins."),
+    "CRK": _A("CRK", "Bombardier CRJ-1000", "Bombardier", 2010, False,
+              "Stretched CRJ. Still a narrow single-aisle regional cabin."),
 }
 
 # Codes that are aliases for an entry above.
@@ -138,6 +150,117 @@ REFERENCE_YEAR = 2026
 # A type older than this scores 0 on modernity; newer than NEW_YEAR scores 1.
 OLD_YEAR = 1990
 NEW_YEAR = 2018
+
+
+# --- Type name -> code -------------------------------------------------------
+# Momondo's search payload names the type in prose ("Airbus A350-900") rather
+# than as an IATA code, so this is the bridge into the table above. Keys are
+# normalised: lowercase, punctuation collapsed to single spaces.
+
+EQUIPMENT_NAMES: dict[str, str] = {
+    # Airbus widebodies
+    "airbus a350 900": "359",
+    "airbus a350 1000": "351",
+    "airbus a350": "359",
+    "airbus a380 800": "388",
+    "airbus a380": "388",
+    "airbus a330 300": "333",
+    "airbus a330 200": "332",
+    "airbus a330 900neo": "339",
+    "airbus a330 800neo": "338",
+    "airbus a330neo": "339",
+    "airbus a330": "333",
+    "airbus a340 600": "346",
+    "airbus a340 300": "343",
+    # Airbus narrowbodies
+    "airbus a321neo": "32Q",
+    "airbus a321 100 200": "321",
+    "airbus a321 sharklets": "321",
+    "airbus a321": "321",
+    "airbus a320neo": "32N",
+    "airbus a320 sharklets": "32A",
+    "airbus a320 100 200": "320",
+    "airbus a320": "320",
+    "airbus a319": "319",
+    "airbus a318": "318",
+    "airbus a318 a319 a320 a321": "320",
+    "airbus a220 300": "223",
+    "airbus a220 100": "221",
+    # Boeing widebodies
+    "boeing 787 10 dreamliner": "781",
+    "boeing 787 9 dreamliner": "789",
+    "boeing 787 8 dreamliner": "788",
+    "boeing 787 dreamliner": "788",
+    "boeing 777 300er": "77W",
+    "boeing 777 300": "773",
+    "boeing 777 200lr": "77L",
+    "boeing 777 200 200er": "772",
+    "boeing 777 200er": "772",
+    "boeing 777 200": "772",
+    "boeing 777 9": "779",
+    "boeing 747 8": "748",
+    "boeing 747 400": "744",
+    "boeing 767 400er": "764",
+    "boeing 767 300er": "763",
+    # Boeing narrowbodies
+    "boeing 737 max 8": "7M8",
+    "boeing 737 max 9": "7M9",
+    "boeing 737 max 10": "7M0",
+    "boeing 737 900 winglets": "739",
+    "boeing 737 900": "739",
+    "boeing 737 800 winglets": "73H",
+    "boeing 737 800": "738",
+    "boeing 737 700 winglets": "73G",
+    "boeing 737 700": "73G",
+    # Regional
+    "embraer 195 e2": "295",
+    "embraer 190 e2": "290",
+    "embraer 195": "E95",
+    "embraer 190": "E90",
+    "embraer 170": "E70",
+    "canadair bombardier regional jet 1000": "CRK",
+    "canadair bombardier regional jet 900": "CR9",
+    "atr 72": "AT7",
+    "de havilland dash 8 400": "DH4",
+}
+
+# Last resort for a name the table has never seen: pull the model number out
+# and rebuild the code. Catches new variants without a code change.
+_MODEL_PATTERNS: list[tuple[str, str]] = [
+    (r"\ba(3[0-9]{2})\b", "airbus"),
+    (r"\b(7[0-9]{2})\b", "boeing"),
+]
+
+
+def code_for_type_name(name: str | None) -> str | None:
+    """IATA equipment code for a prose aircraft name, or None if unrecognised.
+
+    None means "the source did not tell us a type we understand", which the
+    scorer treats as neutral -- better than pinning it to the wrong airframe.
+    """
+    if not name:
+        return None
+    norm = " ".join(re.sub(r"[^a-z0-9]+", " ", str(name).lower()).split())
+    if not norm:
+        return None
+    if norm in EQUIPMENT_NAMES:
+        return EQUIPMENT_NAMES[norm]
+
+    # Longest known name that appears in full, e.g. "Airbus A350-900 (Wide-body)".
+    for known in sorted(EQUIPMENT_NAMES, key=len, reverse=True):
+        if known in norm:
+            return EQUIPMENT_NAMES[known]
+
+    for pattern, maker in _MODEL_PATTERNS:
+        match = re.search(pattern, norm)
+        if not match:
+            continue
+        digits = match.group(1)
+        for code in (digits, f"{digits[0]}{digits[2]}"):
+            if code.upper() in AIRCRAFT or code.upper() in ALIASES:
+                log.debug("Resolved unknown type %r via %s pattern", name, maker)
+                return code.upper()
+    return None
 
 
 def lookup(code: str | None) -> Aircraft:

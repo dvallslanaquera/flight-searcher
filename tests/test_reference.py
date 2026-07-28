@@ -9,6 +9,7 @@ import pytest
 from flightsearch.reference import aircraft as ac
 from flightsearch.reference.airlines import (
     build_excluded_set,
+    code_for_name,
     reliability_score,
     reliability_tier,
 )
@@ -48,6 +49,78 @@ class TestAirlineGroups:
         assert reliability_tier("ZZZ") == 3  # unknown -> neutral
         assert reliability_score("JL") == 1.0
         assert 0.0 <= reliability_score("VY") < 1.0
+
+
+class TestAirlineNameResolution:
+    """Names as the sources actually print them, not as this repo spells them."""
+
+    @pytest.mark.parametrize(
+        "text,code",
+        [
+            ("Air France", "AF"),
+            ("KLM", "KL"),                      # not "KLM Royal Dutch Airlines"
+            ("ANA", "NH"),                      # not "All Nippon Airways"
+            ("SWISS", "LX"),
+            ("China Eastern", "MU"),
+            ("Shanghai Airlines", "FM"),
+            ("Cathay Pacific", "CX"),
+            ("Etihad Airways", "EY"),
+            ("Egyptair", "MS"),
+            ("ITA Airways", "AZ"),
+            ("Air Nostrum For Iberia", "YW"),
+            ("China Airlines (Taiwan)", "CI"),  # parenthetical is noise
+            ("EY", "EY"),                       # already a code
+        ],
+    )
+    def test_real_site_labels_resolve(self, text, code):
+        assert code_for_name(text) == code
+
+    def test_ana_is_not_air_canada(self):
+        """The substring trap: "ANA" appears inside "Air CANAda"."""
+        assert code_for_name("ANA") == "NH"
+        assert code_for_name("Air Canada") == "AC"
+
+    @pytest.mark.parametrize(
+        "text", ["Multiple airlines", "Kiwi.com", "eDreams", "", None, "   "]
+    )
+    def test_non_airlines_return_none(self, text):
+        """None, not a guess -- callers must be able to tell there was no airline."""
+        assert code_for_name(text) is None
+
+
+class TestAircraftTypeNames:
+    """Momondo names types in prose; the scorer needs IATA codes."""
+
+    @pytest.mark.parametrize(
+        "name,code",
+        [
+            ("Airbus A350-900", "359"),
+            ("Boeing 787-9 Dreamliner", "789"),
+            ("Boeing 777-300ER", "77W"),
+            ("Boeing 777-300", "773"),          # not the ER
+            ("Airbus A321neo", "32Q"),
+            ("Airbus A320-100/200", "320"),
+            ("Airbus A320 (sharklets)", "32A"),
+            ("Embraer 195 E2", "295"),
+            ("Embraer 190", "E90"),
+            ("Canadair (Bombardier) Regional Jet 1000", "CRK"),
+            ("Boeing 737-800 (winglets)", "73H"),
+            ("Airbus A318/A319/A320/A321", "320"),
+        ],
+    )
+    def test_observed_names_resolve(self, name, code):
+        assert ac.code_for_type_name(name) == code
+
+    def test_every_resolved_code_is_in_the_table(self):
+        for name in ac.EQUIPMENT_NAMES:
+            assert ac.lookup(ac.code_for_type_name(name)) is not ac.UNKNOWN
+
+    def test_qualifiers_are_tolerated(self):
+        assert ac.code_for_type_name("Airbus A350-900 (Wide-body jet)") == "359"
+
+    @pytest.mark.parametrize("name", [None, "", "Bus", "unknown aircraft"])
+    def test_unrecognised_returns_none(self, name):
+        assert ac.code_for_type_name(name) is None
 
 
 class TestAircraft:

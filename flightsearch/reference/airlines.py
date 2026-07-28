@@ -7,12 +7,15 @@ it is here so you can argue with it and edit it, which is the point.
 
 from __future__ import annotations
 
+import re
+
 # --- Nationality / policy groups -------------------------------------------
 # Used by config.yaml -> airlines.exclude_groups
 
 MAINLAND_CHINA = {
     "CA": "Air China",
     "MU": "China Eastern Airlines",
+    "FM": "Shanghai Airlines",
     "CZ": "China Southern Airlines",
     "HU": "Hainan Airlines",
     "MF": "Xiamen Airlines",
@@ -113,6 +116,9 @@ AIRLINE_NAMES: dict[str, str] = {
     "YW": "Air Nostrum",
     "U2": "easyJet",
     "W6": "Wizz Air",
+    "W9": "Wizz Air UK",
+    "W4": "LEVEL",
+    "D8": "Norwegian Air Sweden",
     # Middle East
     "QR": "Qatar Airways",
     "EK": "Emirates",
@@ -127,6 +133,9 @@ AIRLINE_NAMES: dict[str, str] = {
     "VN": "Vietnam Airlines",
     "KE": "Korean Air",
     "OZ": "Asiana Airlines",
+    "TW": "T'way Air",
+    "LJ": "Jin Air",
+    "RS": "Air Seoul",
     "PR": "Philippine Airlines",
     "AI": "Air India",
     "TR": "Scoot",
@@ -171,12 +180,134 @@ RELIABILITY_TIER: dict[str, int] = {
     "ZG": 3, "OM": 3, "KQ": 3, "HY": 3,
     # Tier 4 -- low-cost / higher disruption risk on long itineraries
     "VY": 4, "FR": 4, "U2": 4, "W6": 4, "TR": 4, "D7": 4, "MM": 4,
-    "YW": 4, "UO": 4, "HX": 4, "HB": 4,
+    "YW": 4, "UO": 4, "HX": 4, "HB": 4, "W9": 4, "W4": 4, "D8": 4,
+    "TW": 4, "LJ": 4, "RS": 4,
     # Tier 5
     "NX": 5,
 }
 
 DEFAULT_TIER = 3
+
+
+# --- Name -> code resolution -------------------------------------------------
+# Sources print marketing names, and rarely the same name this file uses:
+# "KLM" not "KLM Royal Dutch Airlines", "ANA" not "All Nippon Airways",
+# "SWISS", "China Eastern". Matching by substring in both directions is the
+# obvious approach and a trap -- "ANA" is a substring of "Air CANAda", and
+# whichever entry the dict happens to reach first wins. Everything below
+# matches on whole words only, longest name first.
+
+_PARENTHETICAL = re.compile(r"\s*\([^)]*\)")
+_NON_ALNUM = re.compile(r"[^a-z0-9]+")
+
+
+def _normalise(text: str) -> str:
+    """Lowercase, drop parentheticals and punctuation, collapse whitespace."""
+    stripped = _PARENTHETICAL.sub(" ", str(text).lower())
+    return " ".join(_NON_ALNUM.sub(" ", stripped).split())
+
+
+# Short forms and operating-carrier names that no amount of string matching
+# would get right. Keys are already normalised.
+NAME_ALIASES: dict[str, str] = {
+    "ana": "NH",
+    "all nippon": "NH",
+    "jal": "JL",
+    "klm": "KL",
+    "klm royal dutch": "KL",
+    "swiss": "LX",
+    "swiss international": "LX",
+    "swiss intl air lines": "LX",
+    "china eastern": "MU",
+    "china southern": "CZ",
+    "air china limited": "CA",
+    "cathay": "CX",
+    "cathay pacific airways": "CX",
+    "eva": "BR",
+    "eva airways": "BR",
+    "china airlines": "CI",
+    "asiana": "OZ",
+    "tway": "TW",
+    "tway airlines": "TW",
+    "lot": "LO",
+    "lot polish": "LO",
+    "tap": "TP",
+    "tap portugal": "TP",
+    "ita": "AZ",
+    "sas": "SK",
+    "scandinavian airlines": "SK",
+    "turkish": "TK",
+    "qatar": "QR",
+    "etihad": "EY",
+    "singapore": "SQ",
+    "thai": "TG",
+    "vietnam": "VN",
+    "philippine": "PR",
+    "korean": "KE",
+    "korean air lines": "KE",
+    "united": "UA",
+    "american": "AA",
+    "delta": "DL",
+    "air nostrum for iberia": "YW",
+    "iberia regional": "YW",
+    "iberia regional air nostrum": "YW",
+    "vueling airlines": "VY",
+    "peach": "MM",
+    "zipair": "ZG",
+    "aeroflot russian airlines": "SU",
+    "hong kong express": "UO",
+    "level": "W4",
+    "norwegian": "D8",
+    "norwegian air": "D8",
+}
+
+# Labels a site prints where an airline name would go, that are not airlines.
+NOT_AN_AIRLINE = {
+    "multiple airlines",
+    "multiple carriers",
+    "various airlines",
+    "several airlines",
+    "mixed airlines",
+}
+
+_NAME_INDEX: dict[str, str] = {}
+for _code, _name in AIRLINE_NAMES.items():
+    _NAME_INDEX.setdefault(_normalise(_name), _code)
+_NAME_INDEX.update(NAME_ALIASES)
+
+# Longest first, so "air china" is tried before "air china"-containing text
+# resolves to something shorter. Two- and three-letter entries are exact-match
+# only -- as whole-word probes they are far too eager.
+_SEARCHABLE_NAMES = sorted(
+    (n for n in _NAME_INDEX if len(n) >= 5), key=len, reverse=True
+)
+
+
+def code_for_name(text: str | None) -> str | None:
+    """Best-effort IATA code for a displayed airline name.
+
+    Returns None rather than a guess when nothing matches, so callers can tell
+    "no airline here" (an aggregator label, a blank cell) apart from a real
+    carrier and avoid inventing one.
+    """
+    if not text:
+        return None
+    norm = _normalise(text)
+    if not norm or norm in NOT_AN_AIRLINE:
+        return None
+
+    # Already a code?
+    if len(norm) == 2 and norm.upper() in AIRLINE_NAMES:
+        return norm.upper()
+
+    exact = _NAME_INDEX.get(norm)
+    if exact:
+        return exact
+
+    for name in _SEARCHABLE_NAMES:
+        if re.search(rf"\b{re.escape(name)}\b", norm):
+            return _NAME_INDEX[name]
+    return None
 
 
 def airline_name(code: str) -> str:
