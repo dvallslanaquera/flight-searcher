@@ -4,7 +4,7 @@
 </picture>
 
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/tests-143%20passing-2EA043?style=flat-square&logo=pytest&logoColor=white)](#check-it-works)
+[![Tests](https://img.shields.io/badge/tests-221%20passing-2EA043?style=flat-square&logo=pytest&logoColor=white)](#check-it-works)
 [![Lint](https://img.shields.io/badge/lint-flake8%20clean-4B8BBE?style=flat-square)](setup.cfg)
 [![Playwright](https://img.shields.io/badge/Playwright-Chromium-2EAD33?style=flat-square&logo=playwright&logoColor=white)](https://playwright.dev/)
 [![LLM](https://img.shields.io/badge/LLM-GLM--5.2%20via%20Ollama-0A63AC?style=flat-square&logo=ollama&logoColor=white)](https://ollama.com/library/glm-5.2)
@@ -40,10 +40,10 @@ cp .env.example .env                      # then fill in the key
 | Key | Needed for | Where |
 |---|---|---|
 | `OLLAMA_API_KEY` | GLM-5.2 commentary | <https://ollama.com/settings/keys> |
-| `AMADEUS_CLIENT_ID` / `AMADEUS_CLIENT_SECRET` | aircraft data + fallback | Requires Amadeus Enterprise access — **see the note below** |
+| `AMADEUS_CLIENT_ID` / `AMADEUS_CLIENT_SECRET` | phase-1 narrowing + scraper fallback | Requires Amadeus Enterprise access — **see the note below** |
 
 Only the Ollama key is obtainable today. Amadeus is **disabled by default** in
-`config.yaml`; see [The aircraft-data gap](#the-aircraft-data-gap).
+`config.yaml`; see [Where the data comes from](#where-the-data-comes-from).
 
 ### Check it works
 
@@ -52,7 +52,7 @@ python tools/check_setup.py        # verifies packages, Chromium and your keys
                                    # with a real call to each service
 python tools/demo.py               # full pipeline on synthetic data, no keys
 python -m flightsearch --dry-run   # validate config, print the date matrix
-python -m pytest                   # 143 tests
+python -m pytest                   # 221 tests
 ```
 
 `check_setup.py` is the one to run after editing `.env` — it makes a real
@@ -119,29 +119,34 @@ more likely to get the scrapers blocked.
 
 ---
 
-## The aircraft-data gap
+## Where the data comes from
 
-Worth understanding before you trust the aircraft column.
+Momondo renders its results client-side by polling its own search API. The app
+reads **that API's responses**, not the rendered cards.
 
-**Neither Momondo nor Skyscanner reports the aircraft type.** Their result
-cards simply do not carry it. The app was built to fill that gap from the
-Amadeus API — matching scraped results on route + dates + carriers + duration
-and backfilling the equipment code.
+This matters more than it sounds. A result card shows a summary — endpoint
+times, a stop count, one airline label — while the JSON behind it carries every
+sector with its carrier, flight number, airports, times and **equipment type**,
+plus the currency the fare is actually quoted in. Reading the payload means:
+
+- Real **aircraft types**, per sector, with no API key required.
+- Real **per-segment carriers**, so the airline exclusions and reliability
+  scoring apply to codeshares and connecting carriers, not just the headline.
+- Real **layover airports and durations**, so `min_layover_minutes` /
+  `max_layover_minutes` are actually enforced.
+- **Correctly denominated prices.** Momondo prices by geolocation and will hand
+  a EUR-configured run a USD number without saying so; fares are converted
+  against the currency named in the payload.
+
+The DOM parser is kept as a fallback for the day the API shape moves. Its
+selectors live in one clearly-marked `SELECTORS` block in each provider.
 
 **Amadeus is currently disabled** in `config.yaml`, because the Self-Service
-portal that issued free credentials was decommissioned on 2026-07-17. The
-provider code is intact and re-enabling it is a one-line config change if you
-get Enterprise access. Until then:
+portal that issued free credentials was decommissioned on 2026-07-17. Aircraft
+data no longer depends on it, but without it:
 
-- The **Aircraft column mostly reads "Unknown"**, and rows are flagged
-  `Aircraft type not reported by any source`.
-- The `aircraft` sub-score falls back to a neutral 0.5, so it stops
-  differentiating between options rather than guessing.
 - There is **no fallback** when a scraper gets blocked.
 - Phase 1 narrowing degrades to a sample (above).
-
-Everything else — pricing, durations, cross-checking Momondo against
-Skyscanner — works unchanged.
 
 **Both sites run commercial bot detection.** The scrapers use a real browser
 engine, plausible headers and jittered pacing, which is enough for low-volume
@@ -149,10 +154,10 @@ personal use most of the time — but you *will* hit a challenge page eventually
 When that happens the run reports it and continues on the remaining source
 rather than failing.
 
-If a scraper stops returning results, its selectors have probably rotated.
-Every run dumps the site's own intercepted JSON to `.cache/captures/`; the
-selectors live in one clearly-marked `SELECTORS` block at the top of
-`flightsearch/providers/momondo.py` and `skyscanner.py`.
+Every run dumps the intercepted payloads to `.cache/captures/`. They are
+complete, valid JSON and can be replayed straight through
+`parse_search_payloads()` offline, which is how the parser gets repaired when
+either the API or the markup rotates.
 
 ---
 
@@ -167,10 +172,11 @@ flightsearch/
   dates.py                date-pair generation
   reconcile.py            filtering, cross-source merging, aircraft enrichment
   scoring.py              the six sub-scores and penalties
+  fx.py                   currency conversion, shared by fares and display
   llm.py                  GLM-5.2 via Ollama Cloud
   report.py               terminal / CSV / HTML
   providers/
-    momondo.py            Playwright scraper
+    momondo.py            search-payload parser, DOM fallback
     skyscanner.py         Playwright scraper
     amadeus.py            REST API (disabled by default)
     browser.py            shared Playwright session
@@ -183,7 +189,7 @@ tools/
   demo.py                 full run on synthetic data, no keys
   make_header.py          regenerate the README banner from logo/
 assets/                   generated banner + cut-out mascot
-tests/                    143 tests, no network
+tests/                    221 tests, no network
 ```
 
 ---

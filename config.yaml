@@ -49,8 +49,11 @@ constraints:
   flag_total_hours: 23
 
   # Layover sanity. Self-transfer = separate tickets, no protection if the
-  # first leg is late. Set either to null to disable that side of the check
-  # (scraped one-segment journeys report no layovers and pass regardless).
+  # first leg is late. Set either to null to disable that side of the check.
+  #
+  # These are enforced against real connection times: Momondo's search payload
+  # carries every sector, so a 7-hour layover in Doha is now actually dropped
+  # by max_layover_minutes rather than sailing through unseen.
   min_layover_minutes: null
   max_layover_minutes: 360
   allow_self_transfer: false
@@ -161,9 +164,11 @@ providers:
     weight: 1.0
   amadeus:
     # Disabled: the Amadeus Self-Service portal was decommissioned
-    # 2026-07-17, so no free credentials are available. The app degrades to
-    # Momondo + Skyscanner only; the aircraft column will mostly read
-    # "Unknown". Re-enable if you have Enterprise API access.
+    # 2026-07-17, so no free credentials are available. Aircraft types no
+    # longer depend on it -- Momondo's own search payload reports the
+    # equipment on every sector -- but phase 1 of the two-phase search still
+    # wants a fast HTTP source, and there is no fallback when a scraper is
+    # blocked. Re-enable if you have Enterprise API access.
     enabled: false
     weight: 1.0
     use_for_aircraft_enrichment: false
