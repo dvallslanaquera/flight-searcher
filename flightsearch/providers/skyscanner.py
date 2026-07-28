@@ -14,9 +14,16 @@ import logging
 import re
 from datetime import datetime, timedelta
 
+from .. import fx
 from ..models import Itinerary, Journey, Segment
+from ..reference.airlines import code_for_name
 from .base import ProviderBlocked, ProviderError, SearchProvider, SearchRequest
-from .browser import BrowserSession, parse_duration_text, parse_price_text
+from .browser import (
+    BrowserSession,
+    detect_currency,
+    parse_duration_text,
+    parse_price_text,
+)
 
 log = logging.getLogger(__name__)
 
@@ -85,16 +92,16 @@ class SkyscannerProvider(SearchProvider):
     provides_aircraft = False
     supports_price_grid = False
 
-    def __init__(self, config) -> None:  # noqa: ANN001
+    def __init__(  # noqa: ANN001
+        self, config, session: BrowserSession | None = None
+    ) -> None:
         super().__init__(config)
         scraping = config.scraping
-        self.session = BrowserSession(
-            headless=scraping.get("headless", True),
-            timeout_seconds=scraping.get("page_timeout_seconds", 60),
-            min_delay=scraping.get("min_delay_seconds", 3.0),
-            max_delay=scraping.get("max_delay_seconds", 8.0),
-            capture_dir=config.cache_dir / "captures",
-        )
+        if session is None:
+            from .browser import shared_session
+
+            session = shared_session(config)
+        self.session = session
         self.retries = int(scraping.get("retries", 2))
 
     # -- URLs ---------------------------------------------------------------
@@ -219,9 +226,18 @@ class SkyscannerProvider(SearchProvider):
     def _parse_card(
         self, card, request: SearchRequest
     ) -> Itinerary | None:  # noqa: ANN001
-        price = parse_price_text(self._first_text(card, SELECTORS["price"]))
+        price_text = self._first_text(card, SELECTORS["price"])
+        price = parse_price_text(price_text)
         if price is None:
             return None
+
+        # The URL asks for `currency`, but honour whatever the card actually
+        # says: an ignored parameter must not become a mislabelled fare.
+        quoted = detect_currency(price_text) or request.currency
+        converted = fx.convert(price, quoted, request.currency)
+        if converted is None:
+            return None
+        price = round(converted, 2)
 
         legs = []
         for selector in SELECTORS["leg"]:
@@ -262,18 +278,8 @@ class SkyscannerProvider(SearchProvider):
 
     @staticmethod
     def _carrier_code(alt_text: str) -> str:
-        from ..reference.airlines import AIRLINE_NAMES
-
-        if not alt_text:
-            return "??"
-        cleaned = alt_text.strip()
-        if re.fullmatch(r"[A-Z0-9]{2}", cleaned):
-            return cleaned
-        lowered = cleaned.lower()
-        for code, name in AIRLINE_NAMES.items():
-            if name.lower() in lowered or lowered in name.lower():
-                return code
-        return "??"
+        """IATA code from a logo's alt text, or "??" if unrecognised."""
+        return code_for_name(alt_text) or "??"
 
     def _build_journey(
         self, leg, origin: str, destination: str, travel_date, carrier: str

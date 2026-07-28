@@ -41,11 +41,25 @@ def build_providers(config) -> tuple[list[SearchProvider], list[str]]:  # noqa: 
     warnings: list[str] = []
     settings = config.providers or {}
 
+    # One browser for every scraper. Playwright's sync API keeps its event
+    # loop in the calling thread, so a second session started in that same
+    # thread dies with "Sync API inside the asyncio loop" -- which silently
+    # cost this run its entire second source until it was tracked down.
+    browser = None
+    scrapers = ("momondo", "skyscanner")
+    if any(settings.get(name, {}).get("enabled", True) for name in scrapers):
+        try:
+            from .browser import shared_session
+
+            browser = shared_session(config)
+        except Exception as exc:
+            warnings.append(f"Browser session unavailable: {exc}")
+
     if settings.get("momondo", {}).get("enabled", True):
         try:
             from .momondo import MomondoProvider
 
-            providers.append(MomondoProvider(config))
+            providers.append(MomondoProvider(config, session=browser))
         except Exception as exc:
             warnings.append(f"Momondo unavailable: {exc}")
 
@@ -53,7 +67,7 @@ def build_providers(config) -> tuple[list[SearchProvider], list[str]]:  # noqa: 
         try:
             from .skyscanner import SkyscannerProvider
 
-            providers.append(SkyscannerProvider(config))
+            providers.append(SkyscannerProvider(config, session=browser))
         except Exception as exc:
             warnings.append(f"Skyscanner unavailable: {exc}")
 
