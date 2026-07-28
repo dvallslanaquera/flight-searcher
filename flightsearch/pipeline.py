@@ -341,6 +341,7 @@ def _serialise(itineraries: list[Itinerary]) -> list[dict]:
     def journey(j) -> dict:  # noqa: ANN001
         return {
             "reported_stops": j.reported_stops,
+            "reported_duration_minutes": j.reported_duration_minutes,
             "segments": [
                 {
                     "carrier": s.carrier,
@@ -394,6 +395,7 @@ def _deserialise(payload: list[dict]) -> list[Itinerary]:
                 for s in raw["segments"]
             ],
             reported_stops=raw.get("reported_stops"),
+            reported_duration_minutes=raw.get("reported_duration_minutes"),
         )
 
     out: list[Itinerary] = []

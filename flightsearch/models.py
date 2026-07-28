@@ -52,14 +52,21 @@ class Segment:
 class Journey:
     """One direction of travel: outbound or inbound, one or more segments.
 
-    Scrapers can only see the card summary -- endpoint times, total duration,
-    a stop count -- not per-segment detail. They build a single synthetic
-    segment and set `reported_stops` to the real number, so `stops` stays
-    honest even when `segments` does not reflect the true shape.
+    Two fields exist to let a source overrule what the segments imply:
+
+    `reported_stops` -- a scraped card shows endpoint times and a stop count
+    but no per-segment detail, so the provider builds a single synthetic
+    segment and records the real number here.
+
+    `reported_duration_minutes` -- segment timestamps are local to their own
+    airport, so subtracting them measures the clock, not the journey. Tokyo to
+    Madrid reads 14h45m that way and actually takes 21h45m; eastbound it reads
+    long instead of short. Where a source states the elapsed time, it wins.
     """
 
     segments: list[Segment]
     reported_stops: int | None = None
+    reported_duration_minutes: int | None = None
 
     @property
     def is_synthetic(self) -> bool:
@@ -86,7 +93,14 @@ class Journey:
 
     @property
     def duration_minutes(self) -> int:
-        """Elapsed gate-to-gate time including layovers."""
+        """Elapsed gate-to-gate time including layovers.
+
+        Prefers the source's own figure. Falling back to arrival minus
+        departure is only correct when both are in the same timezone, which
+        for a Tokyo-Europe leg they emphatically are not.
+        """
+        if self.reported_duration_minutes is not None:
+            return max(0, int(self.reported_duration_minutes))
         return max(0, int((self.arrival - self.departure).total_seconds() // 60))
 
     @property
