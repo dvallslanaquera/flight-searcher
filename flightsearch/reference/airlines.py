@@ -109,6 +109,13 @@ AIRLINE_NAMES: dict[str, str] = {
     "SK": "SAS",
     "A3": "Aegean Airlines",
     "TK": "Turkish Airlines",
+    # Europe - regional subsidiaries that operate mainline codeshares. They
+    # show up as the *operating* carrier on connecting sectors.
+    "WA": "KLM Cityhopper",
+    "A5": "HOP!",
+    "2L": "Helvetic Airways",
+    "VL": "Lufthansa City Airlines",
+    "EN": "Air Dolomiti",
     # Europe - short haul / low cost (Spain connectors)
     "VY": "Vueling",
     "I2": "Iberia Express",
@@ -174,6 +181,7 @@ RELIABILITY_TIER: dict[str, int] = {
     "LH": 2, "AF": 2, "BA": 2, "IB": 2, "OS": 2, "SN": 2, "AZ": 2,
     "TK": 2, "KE": 2, "OZ": 2, "TG": 2, "SK": 2, "LO": 2, "TP": 2,
     "AC": 2, "ET": 2, "WY": 2, "GF": 2, "CI": 2, "KC": 2,
+    "WA": 2, "A5": 2, "2L": 2, "VL": 2, "EN": 2,
     # Tier 3 -- solid but more variable
     "UX": 3, "A3": 3, "VN": 3, "MH": 3, "PR": 3, "SV": 3, "AI": 3,
     "UA": 3, "AA": 3, "DL": 3, "MS": 3, "UL": 3, "BI": 3, "I2": 3,

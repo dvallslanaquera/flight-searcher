@@ -136,7 +136,9 @@ class TestSegmentDetail:
         self, request_
     ):
         capture = payload()
-        capture[1]["body"]["segments"]["s3"]["operationalDisplay"] = "HOP!"
+        capture[1]["body"]["segments"]["s3"]["operationalDisplay"] = (
+            "Regional Charter Partners"          # not in the reference table
+        )
         found, _ = parse_search_payloads(capture, request_)
         # Never "??" -- that would make the airline filter skip the itinerary.
         assert found[0].inbound.segments[0].operating_carrier == "IB"
