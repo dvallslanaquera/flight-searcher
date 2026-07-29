@@ -40,7 +40,7 @@ cp .env.example .env                      # then fill in the key
 | Key | Needed for | Where |
 |---|---|---|
 | `OLLAMA_API_KEY` | GLM-5.2 commentary | <https://ollama.com/settings/keys> |
-| `AMADEUS_CLIENT_ID` / `AMADEUS_CLIENT_SECRET` | phase-1 narrowing + scraper fallback | Requires Amadeus Enterprise access — **see the note below** |
+| `AMADEUS_CLIENT_ID` / `AMADEUS_CLIENT_SECRET` | phase-1 narrowing + scraper fallback | Requires Amadeus Enterprise access (see the note below) |
 
 Only the Ollama key is obtainable today. Amadeus is **disabled by default** in
 `config.yaml`; see [Where the data comes from](#where-the-data-comes-from).
@@ -55,7 +55,7 @@ python -m flightsearch --dry-run   # validate config, print the date matrix
 python -m pytest                   # 221 tests
 ```
 
-`check_setup.py` is the one to run after editing `.env` — it makes a real
+`check_setup.py` is the one to run after editing `.env`. It makes a real
 request to Ollama, so a typo'd key surfaces immediately instead of halfway
 through a long run.
 
@@ -74,13 +74,13 @@ python -m flightsearch --depart-from 2026-11-01 --depart-to 2026-11-10
 
 Results land in `results/` as CSV and a self-contained HTML page, plus the
 terminal table. Everything else is configured in **`config.yaml`**, which is
-heavily commented — it is the file you will actually edit.
+heavily commented. It is the file you will actually edit.
 
 ---
 
 ## How the ranking works
 
-Six sub-scores, each 0–1, combined with the weights in `config.yaml`:
+Six sub-scores, each from 0 to 1, combined with the weights in `config.yaml`:
 
 | Component | Default weight | What it measures |
 |---|---|---|
@@ -98,7 +98,7 @@ pricing, and sources disagreeing on price by more than 15%.
 
 **The LLM never changes the order.** It reads the top candidates with full
 context and writes the "why this one" and "what could go wrong" columns. That
-split is deliberate: the ranking stays auditable, and a model outage costs you
+split is deliberate. The ranking stays auditable, and a model outage costs you
 commentary, not results.
 
 ---
@@ -108,8 +108,8 @@ commentary, not results.
 Searching every date pair × every destination × every source naively is
 hundreds of page loads and several hours. Instead:
 
-1. **Narrow** — price every date pair using the fastest available source.
-2. **Deepen** — run the full multi-source search, browsers included, on the
+1. **Narrow.** Price every date pair using the fastest available source.
+2. **Deepen.** Run the full multi-source search, browsers included, on the
    best `deep_scan_pairs` (default 15).
 
 Phase 1 wants a fast HTTP source. With Amadeus disabled there isn't one, so it
@@ -124,10 +124,10 @@ more likely to get the scrapers blocked.
 Momondo renders its results client-side by polling its own search API. The app
 reads **that API's responses**, not the rendered cards.
 
-This matters more than it sounds. A result card shows a summary — endpoint
-times, a stop count, one airline label — while the JSON behind it carries every
-sector with its carrier, flight number, airports, times and **equipment type**,
-plus the currency the fare is actually quoted in. Reading the payload means:
+A result card shows only endpoint times, a stop count, and one airline label.
+The JSON behind it carries every sector with its carrier, flight number,
+airports, times and **equipment type**, plus the currency the fare is actually
+quoted in. Reading the payload means:
 
 - Real **aircraft types**, per sector, with no API key required.
 - Real **per-segment carriers**, so the airline exclusions and reliability
@@ -150,7 +150,7 @@ data no longer depends on it, but without it:
 
 **Both sites run commercial bot detection.** The scrapers use a real browser
 engine, plausible headers and jittered pacing, which is enough for low-volume
-personal use most of the time — but you *will* hit a challenge page eventually.
+personal use most of the time, but you *will* hit a challenge page eventually.
 When that happens the run reports it and continues on the remaining source
 rather than failing.
 
@@ -203,7 +203,7 @@ tests/                    221 tests, no network
   reproducible numbers). Your card issuer's rate will differ.
 - **Aircraft type is the *type*, not the airframe.** `Boeing 787-9 (2014+)` is
   when the model entered service, not the age of the specific jet you will be
-  on — no public search API exposes that. It is a proxy for cabin generation.
+  on. No public search API exposes that. It is a proxy for cabin generation.
 - **Reliability tiers are a judgement call**, not a measurement. They live in
   `airlines.py` precisely so you can disagree and edit them.
 - **Schedules change.** A ranking computed today can be invalidated by an
