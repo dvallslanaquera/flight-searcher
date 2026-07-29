@@ -78,6 +78,10 @@ class Pipeline:
         self.providers: list[SearchProvider] = []
         self.warnings: list[str] = []
         self._progress = progress or (lambda msg: None)
+        #: Sources that served a bot check. Once a site has challenged us,
+        #: the remaining requests will be challenged too -- continuing wastes
+        #: the run's time and gives the site more reason to keep blocking.
+        self._blocked: set[str] = set()
 
     # -- lifecycle ----------------------------------------------------------
 
@@ -128,10 +132,20 @@ class Pipeline:
             log.debug("Cache hit: %s %s", provider.name, request)
             return _deserialise(cached)
 
+        if provider.name in self._blocked:
+            return []
+
         try:
             results = provider.search(request)
         except ProviderBlocked as exc:
             provider.record_error(f"{request}: BLOCKED - {exc}")
+            self._blocked.add(provider.name)
+            self.warnings.append(
+                f"{provider.name} served a bot check and the rest of its "
+                f"requests were skipped. Cached results for it are still "
+                f"used. Try again later, raise scraping.min_delay_seconds, "
+                f"or run with --headed to complete the challenge by hand."
+            )
             return []
         except (ProviderError, Exception) as exc:
             provider.record_error(f"{request}: {exc}")
@@ -252,10 +266,13 @@ class Pipeline:
                     f"{provider.name}: pair {index}/{len(pairs)} "
                     f"({len(collected)} itineraries)"
                 )
-                if index < len(pairs):
+                # Keep looping once blocked -- the remaining pairs may still
+                # have cached results worth collecting -- but stop pacing
+                # ourselves politely against a wall we are no longer touching.
+                if index < len(pairs) and provider.name not in self._blocked:
                     provider.pause()
             gained = len(collected) - before
-            if gained == 0 and provider.errors:
+            if gained == 0 and provider.errors and provider.name not in self._blocked:
                 self.warnings.append(
                     f"{provider.name} returned nothing across all "
                     f"{len(pairs)} date pairs -- see the errors section."

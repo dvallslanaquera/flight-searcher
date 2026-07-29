@@ -39,14 +39,25 @@ CONSENT_SELECTORS = [
 ]
 
 # If any of these show up, we are being challenged rather than served.
+#
+# Match on the distinctive fragment, not the full sentence. Skyscanner's wall
+# reads "Are you a person or a robot?", which the older "are you a robot"
+# marker missed by two words -- so the run treated a challenge page as a slow
+# results page and spent 60s selector timeouts and three retries on it, per
+# request. A missed marker is expensive; a slightly loose one is not.
 BLOCK_MARKERS = [
     "captcha",
+    "px-captcha",
+    "or a robot",
     "are you a robot",
+    "are you a human",
     "unusual traffic",
     "access denied",
     "verify you are human",
-    "px-captcha",
+    "verify you are a human",
     "please enable javascript and cookies",
+    "checking your browser",
+    "request blocked",
 ]
 
 
