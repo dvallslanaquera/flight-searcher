@@ -213,6 +213,15 @@ def _apply_price_stats(candidate: Candidate) -> None:
     )
 
 
+def _has_aircraft(itinerary: Itinerary) -> bool:
+    """True when any sector names an equipment type."""
+    return any(
+        seg.aircraft_code
+        for journey in (itinerary.outbound, itinerary.inbound)
+        for seg in journey.segments
+    )
+
+
 def _combine(group: list[Candidate]) -> Candidate:
     """Merge a group of duplicate candidates into a single richer one."""
     if len(group) == 1:
@@ -221,11 +230,14 @@ def _combine(group: list[Candidate]) -> Candidate:
         _apply_price_stats(cand)
         return cand
 
-    # Prefer the representative with the most real segment detail -- that is
-    # the one carrying aircraft codes and true layovers.
+    # Prefer the representative carrying the most information. Equipment is
+    # ranked above segment count because only some sources report it at all:
+    # Skyscanner never does, so a tie broken the other way would silently
+    # blank the aircraft column for exactly the trips both sources confirmed.
     best = max(
         group,
         key=lambda c: (
+            1 if _has_aircraft(c.itinerary) else 0,
             len(c.itinerary.outbound.segments) + len(c.itinerary.inbound.segments),
             1 if c.itinerary.source == "amadeus" else 0,
         ),
